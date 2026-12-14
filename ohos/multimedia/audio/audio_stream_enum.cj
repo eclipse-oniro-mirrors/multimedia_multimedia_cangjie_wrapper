@@ -171,7 +171,6 @@ public enum SourceType {
 }
 
 // Single source of truth mapping each StreamUsage variant to its numeric value.
-// Used by both StreamUsage.getValue and StreamUsage.parse.
 let STREAM_USAGE_VALUES: Array<(StreamUsage, Int32)> = [
     (StreamUsage.StreamUsageUnknown, 0),
     (StreamUsage.StreamUsageMusic, 1),
@@ -337,11 +336,22 @@ public enum StreamUsage {
     }
 
     protected static func parse(value: Int32): StreamUsage {
-        for ((item, itemValue) in STREAM_USAGE_VALUES) {
-            if (itemValue == value) {
-                return item
-            }
+        if (let Some(usage) <- findByValue(value)) {
+            return usage
         }
         throw BusinessException(ERR_INVALID_PARAM, "StreamUsage: value ${value} is invalid")
+    }
+
+    static func parseOrUnknown(value: Int32): StreamUsage {
+        findByValue(value) ?? StreamUsageUnknown
+    }
+
+    private static func findByValue(value: Int32): ?StreamUsage {
+        for ((item, itemValue) in STREAM_USAGE_VALUES) {
+            if (itemValue == value) {
+                return Some(item)
+            }
+        }
+        None
     }
 }

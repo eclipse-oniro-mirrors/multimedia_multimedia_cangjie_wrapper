@@ -521,7 +521,8 @@ class AudioRendererChangeInfoImpl {
 
     init(cInfo: CAudioRendererChangeInfo) {
         _streamId = cInfo.streamId
-        _rendererInfo = AudioRendererInfo(StreamUsage.parse(cInfo.rendererInfo.usage), cInfo.rendererInfo.rendererFlags)
+        let usage = StreamUsage.parseOrUnknown(cInfo.rendererInfo.usage)
+        _rendererInfo = AudioRendererInfo(usage, cInfo.rendererInfo.rendererFlags)
         unsafe {
             _deviceDescriptors = cArr2cjArr<CAudioDeviceDescriptor, AudioDeviceDescriptor>(cInfo.deviceDescriptors.size,
                 cInfo.deviceDescriptors.head, {i => AudioDeviceDescriptor(i)})
