@@ -86,10 +86,13 @@ func throwIfNotSuccess(code: Int32, className: String, funcName: String): Unit {
 }
 
 // ============================================================================
-// 共享 helper：AsyncCallback 封装与回调注册/注销（AVPlayer/AVRecorder/AVTranscoder/SoundPool 共用）
+// Shared helpers: AsyncCallback wrappers and callback registration/unregistration
+// (shared by AVPlayer, AVRecorder, AVTranscoder, and SoundPool).
 // ============================================================================
 
-// AsyncCallback<Unit> 统一回调：成功 callback(None, None)；失败以 BusinessException 回调（不抛出）
+// Unified AsyncCallback<Unit> callback: on success, callback(None, None); on failure,
+// report BusinessException through the callback (not thrown).
+// Callers must invoke this function inside spawn so the callback runs asynchronously.
 func invokeAsyncCallbackUnit(callback: AsyncCallback<Unit>, errCode: Int32, className: String, funcName: String): Unit {
     if (errCode == SUCCESS_CODE) {
         callback(None, None)
@@ -100,7 +103,9 @@ func invokeAsyncCallbackUnit(callback: AsyncCallback<Unit>, errCode: Int32, clas
     }
 }
 
-// AsyncCallback<T> 带数据回调：成功 callback(None, Some(data))；失败以 BusinessException 回调（不抛出）
+// AsyncCallback<T> callback with data: on success, callback(None, Some(data)); on failure,
+// report BusinessException through the callback (not thrown).
+// Callers must invoke this function inside spawn so the callback runs asynchronously.
 func invokeAsyncCallbackData<T>(callback: AsyncCallback<T>, errCode: Int32, data: T,
     className: String, funcName: String): Unit {
     if (errCode == SUCCESS_CODE) {
@@ -112,7 +117,7 @@ func invokeAsyncCallbackData<T>(callback: AsyncCallback<T>, errCode: Int32, data
     }
 }
 
-// 回调查重（按引用相等）
+// Look up a callback by reference equality.
 func findCallbackObject(list: ArrayList<(CallbackObject, Int64)>, callback: CallbackObject): Bool {
     for (item in list) {
         if (refEq(callback, item[0])) {
@@ -122,21 +127,23 @@ func findCallbackObject(list: ArrayList<(CallbackObject, Int64)>, callback: Call
     return false
 }
 
-// 从注册表移除指定回调（按引用相等）
+// Remove the specified callback from the registry by reference equality.
 func removeCallbackObject(list: ArrayList<(CallbackObject, Int64)>, callback: CallbackObject): Unit {
     list.removeIf({item => refEq(item[0], callback)})
 }
 
-// native 层每事件为单槽存储（后注册覆盖先注册，与 ArkTS NAPI refMap_[name] = ref 同构）：
-// 新注册生效后同步收敛注册表（清空已被 native 覆盖的历史死条目），保证被覆盖回调 off 后
-// 可重新注册生效（对齐 ArkTS 语义：off/覆盖后重新 on 同一回调立即恢复生效）
+// The native layer keeps a single slot per event (a later registration overwrites the previous
+// one, same as ArkTS NAPI refMap_[name] = ref). After a new registration takes effect, compact
+// the registry (drop stale entries already overwritten by native) so that an overwritten
+// callback can be registered again after off (aligning with ArkTS semantics: re-on of the same
+// callback after off/overwrite takes effect immediately).
 func replaceMediaCallback(callbackList: ArrayList<(CallbackObject, Int64)>, callback: CallbackObject,
     lambdaId: Int64): Unit {
     callbackList.clear()
     callbackList.add((callback, lambdaId))
 }
 
-// off 精确注销：按引用匹配用户回调，反查 lambdaId 调用 FfiXxxOff(id, lambdaId)
+// Exact off: match the user callback by reference, look up its lambdaId, and call FfiXxxOff(id, lambdaId).
 func offMediaCallback(callbackList: ArrayList<(CallbackObject, Int64)>, onOffMutex: Mutex,
     callback: CallbackObject, offFunc: CFunc<(Int64, Int64) -> Int32>, id: Int64, className: String): Unit {
     synchronized(onOffMutex) {
@@ -158,7 +165,7 @@ func offMediaCallback(callbackList: ArrayList<(CallbackObject, Int64)>, onOffMut
     }
 }
 
-// off 全注销：调用 FfiXxxOffAll(id) 并清空注册表
+// Off all: call FfiXxxOffAll(id) and clear the registry.
 func offMediaCallbackAll(callbackList: ArrayList<(CallbackObject, Int64)>, onOffMutex: Mutex,
     offAllFunc: CFunc<(Int64) -> Int32>, id: Int64, className: String): Unit {
     synchronized(onOffMutex) {
