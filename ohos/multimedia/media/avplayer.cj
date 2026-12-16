@@ -610,7 +610,7 @@ public class AVPlayer {
      *
      * Video 2 (address offset: 101; byte length: 50)
      *
-     * Video 3 (address offset: 151; byte length: 150)
+     * Video 3 (address offset: 151, byte length: 150)
      *
      * 1. To play video 1: AVFileDescriptor { fd = resource handle; offset = 0; length = 100; }
      * 2. To play video 2: AVFileDescriptor { fd = resource handle; offset = 101; length = 50; }
