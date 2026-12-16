@@ -86,7 +86,7 @@ public enum AVRecorderState {
     /**
      * The AVRecorder enters this state when release() is called, corresponding to the ArkTS string literal
      * **released**. The recording engine associated with the AVRecorder instance is destroyed, and the
-     * recording process ends. This is a final state.
+     * recording process ends. This is the final state.
      */
     @!APILevel[
         since: "26.1.0",
