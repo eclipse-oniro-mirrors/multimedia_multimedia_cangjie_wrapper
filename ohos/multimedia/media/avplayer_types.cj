@@ -112,7 +112,7 @@ public class AVDataSrcDescriptor {
  * This enum is a Cangjie-specific type-safe alternative to the ArkTS union type **AVPlayerState**, which is
  * composed of string literals. Each member maps to the ArkTS string literal of the same semantics.
  */
-@Derive[ToString, Equatable, Hashable]
+@Derive[ToString, Equatable]
 @!APILevel[
     since: "26.1.0",
     syscap: "SystemCapability.Multimedia.Media.AVPlayer"
@@ -254,7 +254,7 @@ public enum AVPlayerState {
 /**
  * Enumerates the video scale modes.
  */
-@Derive[ToString, Equatable, Hashable]
+@Derive[ToString, Equatable]
 @!APILevel[
     since: "26.1.0",
     syscap: "SystemCapability.Multimedia.Media.VideoPlayer"
@@ -312,7 +312,7 @@ public enum VideoScaleType {
 /**
  * Enumerates the video playback seek modes, which can be passed in the **seek** API.
  */
-@Derive[ToString, Equatable, Hashable]
+@Derive[ToString, Equatable]
 @!APILevel[
     since: "26.1.0",
     syscap: "SystemCapability.Multimedia.Media.Core"
@@ -401,7 +401,7 @@ public enum SeekMode {
  * SwitchMode can be passed as a parameter through the **selectTrack** method. Currently, both DASH and HLS video
  * tracks support this extended parameter.
  */
-@Derive[ToString, Equatable, Hashable]
+@Derive[ToString, Equatable]
 @!APILevel[
     since: "26.1.0",
     syscap: "SystemCapability.Multimedia.Media.Core"
@@ -460,7 +460,7 @@ public enum SwitchMode {
 /**
  * Enumerates the media types.
  */
-@Derive[ToString, Equatable, Hashable]
+@Derive[ToString, Equatable]
 @!APILevel[
     since: "26.1.0",
     syscap: "SystemCapability.Multimedia.Media.Core"
@@ -571,7 +571,7 @@ public enum MediaType {
 /**
  * Enumerates the buffering event types.
  */
-@Derive[ToString, Equatable, Hashable]
+@Derive[ToString, Equatable]
 @!APILevel[
     since: "26.1.0",
     syscap: "SystemCapability.Multimedia.Media.Core"
@@ -700,7 +700,7 @@ public enum PlaybackInfoKey {
  * type-safe alternative to the ArkTS **Object** value type used in index-signature interfaces such as
  * MediaDescription and PlaybackInfo.
  */
-@Derive[ToString, Equatable, Hashable]
+@Derive[ToString, Equatable]
 @!APILevel[
     since: "26.1.0",
     syscap: "SystemCapability.Multimedia.Media.Core"

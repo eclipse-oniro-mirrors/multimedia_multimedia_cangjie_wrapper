@@ -550,7 +550,7 @@ public class AVMetadata {
 /**
  * Enumerates the HDR types.
  */
-@Derive[ToString, Equatable, Hashable]
+@Derive[ToString, Equatable]
 @!APILevel[
     since: "26.1.0",
     syscap: "SystemCapability.Multimedia.Media.Core"

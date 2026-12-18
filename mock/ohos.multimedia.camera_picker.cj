@@ -26,7 +26,7 @@ import std.deriving.Derive
 /**
  * Enumerates the media types displayed in the camera picker.
  */
-@Derive[ToString, Equatable, Hashable]
+@Derive[ToString, Equatable]
 @!APILevel[
     since: "26.1.0",
     syscap: "SystemCapability.Multimedia.Camera.Core"
