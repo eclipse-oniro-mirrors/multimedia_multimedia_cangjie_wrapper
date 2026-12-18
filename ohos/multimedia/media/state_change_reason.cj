@@ -25,7 +25,7 @@ import std.deriving.Derive
  * Enumerates the reasons for the state transition of the AVPlayer or AVRecorder instance. The enum value is reported
  * together with **state**.
  */
-@Derive[ToString, Equatable, Hashable]
+@Derive[ToString, Equatable]
 @!APILevel[
     since: "26.1.0",
     syscap: "SystemCapability.Multimedia.Media.Core"

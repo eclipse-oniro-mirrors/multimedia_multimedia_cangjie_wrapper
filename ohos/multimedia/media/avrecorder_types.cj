@@ -27,7 +27,7 @@ import std.deriving.Derive
  * Enumerates the AVRecorder states. This enum is a Cangjie-specific type-safe alternative to the ArkTS
  * union type **AVRecorderState**.
  */
-@Derive[ToString, Equatable, Hashable]
+@Derive[ToString, Equatable]
 @!APILevel[
     since: "26.1.0",
     syscap: "SystemCapability.Multimedia.Media.AVRecorder"
@@ -128,7 +128,7 @@ public type OnAVRecorderStateChangeHandler = Callback2Argument<AVRecorderState, 
 /**
  * Enumerates the container format types (CFTs).
  */
-@Derive[ToString, Equatable, Hashable]
+@Derive[ToString, Equatable]
 @!APILevel[
     since: "26.1.0",
     syscap: "SystemCapability.Multimedia.Media.Core"
@@ -217,7 +217,7 @@ public enum ContainerFormatType {
 /**
  * Enumerates the codec MIME types.
  */
-@Derive[ToString, Equatable, Hashable]
+@Derive[ToString, Equatable]
 @!APILevel[
     since: "26.1.0",
     syscap: "SystemCapability.Multimedia.Media.Core"
@@ -394,7 +394,7 @@ public enum CodecMimeType {
 /**
  * Enumerates the audio source types for video recording.
  */
-@Derive[ToString, Equatable, Hashable]
+@Derive[ToString, Equatable]
 @!APILevel[
     since: "26.1.0",
     syscap: "SystemCapability.Multimedia.Media.AVRecorder"
@@ -483,7 +483,7 @@ public enum AudioSourceType {
 /**
  * Enumerates the video source types for video recording.
  */
-@Derive[ToString, Equatable, Hashable]
+@Derive[ToString, Equatable]
 @!APILevel[
     since: "26.1.0",
     syscap: "SystemCapability.Multimedia.Media.AVRecorder"
@@ -528,7 +528,7 @@ public enum VideoSourceType {
 /**
  * Enumerates the modes for creating media files.
  */
-@Derive[ToString, Equatable, Hashable]
+@Derive[ToString, Equatable]
 @!APILevel[
     since: "26.1.0",
     syscap: "SystemCapability.Multimedia.Media.AVRecorder"

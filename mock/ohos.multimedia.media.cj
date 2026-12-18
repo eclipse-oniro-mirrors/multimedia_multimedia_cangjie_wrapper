@@ -263,7 +263,7 @@ public class AVDataSrcDescriptor {
     ) {}
 }
 
-@Derive[ToString, Equatable, Hashable]
+@Derive[ToString, Equatable]
 @!APILevel[
     since: "26.1.0",
     syscap: "SystemCapability.Multimedia.Media.Core"
@@ -283,7 +283,7 @@ public enum StateChangeReason {
     | ...
 }
 
-@Derive[ToString, Equatable, Hashable]
+@Derive[ToString, Equatable]
 @!APILevel[
     since: "26.1.0",
     syscap: "SystemCapability.Multimedia.Media.AVPlayer"
@@ -345,7 +345,7 @@ public enum AVPlayerState {
     | ...
 }
 
-@Derive[ToString, Equatable, Hashable]
+@Derive[ToString, Equatable]
 @!APILevel[
     since: "26.1.0",
     syscap: "SystemCapability.Multimedia.Media.VideoPlayer"
@@ -371,7 +371,7 @@ public enum VideoScaleType {
     | ...
 }
 
-@Derive[ToString, Equatable, Hashable]
+@Derive[ToString, Equatable]
 @!APILevel[
     since: "26.1.0",
     syscap: "SystemCapability.Multimedia.Media.Core"
@@ -403,7 +403,7 @@ public enum SeekMode {
     | ...
 }
 
-@Derive[ToString, Equatable, Hashable]
+@Derive[ToString, Equatable]
 @!APILevel[
     since: "26.1.0",
     syscap: "SystemCapability.Multimedia.Media.Core"
@@ -429,7 +429,7 @@ public enum SwitchMode {
     | ...
 }
 
-@Derive[ToString, Equatable, Hashable]
+@Derive[ToString, Equatable]
 @!APILevel[
     since: "26.1.0",
     syscap: "SystemCapability.Multimedia.Media.Core"
@@ -485,7 +485,7 @@ public enum MediaType {
     | ...
 }
 
-@Derive[ToString, Equatable, Hashable]
+@Derive[ToString, Equatable]
 @!APILevel[
     since: "26.1.0",
     syscap: "SystemCapability.Multimedia.Media.Core"
@@ -555,7 +555,7 @@ public enum PlaybackInfoKey {
     | ...
 }
 
-@Derive[ToString, Equatable, Hashable]
+@Derive[ToString, Equatable]
 @!APILevel[
     since: "26.1.0",
     syscap: "SystemCapability.Multimedia.Media.Core"
@@ -1228,7 +1228,7 @@ public class AVPlayer {
     }
 }
 
-@Derive[ToString, Equatable, Hashable]
+@Derive[ToString, Equatable]
 @!APILevel[
     since: "26.1.0",
     syscap: "SystemCapability.Multimedia.Media.AVRecorder"
@@ -1280,7 +1280,7 @@ public enum AVRecorderState {
 
 public type OnAVRecorderStateChangeHandler = Callback2Argument<AVRecorderState, StateChangeReason>
 
-@Derive[ToString, Equatable, Hashable]
+@Derive[ToString, Equatable]
 @!APILevel[
     since: "26.1.0",
     syscap: "SystemCapability.Multimedia.Media.Core"
@@ -1324,7 +1324,7 @@ public enum ContainerFormatType {
     | ...
 }
 
-@Derive[ToString, Equatable, Hashable]
+@Derive[ToString, Equatable]
 @!APILevel[
     since: "26.1.0",
     syscap: "SystemCapability.Multimedia.Media.Core"
@@ -1416,7 +1416,7 @@ public enum CodecMimeType {
     | ...
 }
 
-@Derive[ToString, Equatable, Hashable]
+@Derive[ToString, Equatable]
 @!APILevel[
     since: "26.1.0",
     syscap: "SystemCapability.Multimedia.Media.AVRecorder"
@@ -1460,7 +1460,7 @@ public enum AudioSourceType {
     | ...
 }
 
-@Derive[ToString, Equatable, Hashable]
+@Derive[ToString, Equatable]
 @!APILevel[
     since: "26.1.0",
     syscap: "SystemCapability.Multimedia.Media.AVRecorder"
@@ -1480,7 +1480,7 @@ public enum VideoSourceType {
     | ...
 }
 
-@Derive[ToString, Equatable, Hashable]
+@Derive[ToString, Equatable]
 @!APILevel[
     since: "26.1.0",
     syscap: "SystemCapability.Multimedia.Media.AVRecorder"
@@ -2086,7 +2086,7 @@ public class AVMetadata {
     public var customInfo: ?HashMap<String, String> = None
 }
 
-@Derive[ToString, Equatable, Hashable]
+@Derive[ToString, Equatable]
 @!APILevel[
     since: "26.1.0",
     syscap: "SystemCapability.Multimedia.Media.Core"
