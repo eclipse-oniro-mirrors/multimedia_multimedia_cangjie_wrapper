@@ -1509,67 +1509,117 @@ public class EncoderInfo {
         since: "26.1.0",
         syscap: "SystemCapability.Multimedia.Media.AVRecorder"
     ]
-    public var mimeType: CodecMimeType = CodecMimeType.AudioAac
+    public mut prop mimeType: CodecMimeType {
+        get() {
+            return CodecMimeType.AudioAac
+        }
+        set(_) {}
+    }
 
     @!APILevel[
         since: "26.1.0",
         syscap: "SystemCapability.Multimedia.Media.AVRecorder"
     ]
-    public var bitRate: ?Range = None
+    public mut prop bitRate: ?EncoderInfoRange {
+        get() {
+            return None
+        }
+        set(_) {}
+    }
 
     @!APILevel[
         since: "26.1.0",
         syscap: "SystemCapability.Multimedia.Media.AVRecorder"
     ]
-    public var frameRate: ?Range = None
+    public mut prop frameRate: ?EncoderInfoRange {
+        get() {
+            return None
+        }
+        set(_) {}
+    }
 
     @!APILevel[
         since: "26.1.0",
         syscap: "SystemCapability.Multimedia.Media.AVRecorder"
     ]
-    public var width: ?Range = None
+    public mut prop width: ?EncoderInfoRange {
+        get() {
+            return None
+        }
+        set(_) {}
+    }
 
     @!APILevel[
         since: "26.1.0",
         syscap: "SystemCapability.Multimedia.Media.AVRecorder"
     ]
-    public var height: ?Range = None
+    public mut prop height: ?EncoderInfoRange {
+        get() {
+            return None
+        }
+        set(_) {}
+    }
 
     @!APILevel[
         since: "26.1.0",
         syscap: "SystemCapability.Multimedia.Media.AVRecorder"
     ]
-    public var channels: ?Range = None
+    public mut prop channels: ?EncoderInfoRange {
+        get() {
+            return None
+        }
+        set(_) {}
+    }
 
     @!APILevel[
         since: "26.1.0",
         syscap: "SystemCapability.Multimedia.Media.AVRecorder"
     ]
-    public var sampleRate: ?Array<Int32> = None
+    public mut prop sampleRate: ?Array<Int32> {
+        get() {
+            return None
+        }
+        set(_) {}
+    }
 
     @!APILevel[
         since: "26.1.0",
         syscap: "SystemCapability.Multimedia.Media.AVRecorder"
     ]
-    public var encoderType: String = ""
+    public mut prop encoderType: String {
+        get() {
+            return ""
+        }
+        set(_) {}
+    }
 }
 
 @!APILevel[
     since: "26.1.0",
     syscap: "SystemCapability.Multimedia.Media.AVRecorder"
 ]
-public class Range {
+public class EncoderInfoRange {
     @!APILevel[
         since: "26.1.0",
         syscap: "SystemCapability.Multimedia.Media.AVRecorder"
     ]
-    public var min: Int32 = 0
+    public mut prop min: Int32 {
+        get() {
+            return 0
+        }
+        set(_) {}
+    }
 
     @!APILevel[
         since: "26.1.0",
         syscap: "SystemCapability.Multimedia.Media.AVRecorder"
     ]
-    public var max: Int32 = 0
+    public mut prop max: Int32 {
+        get() {
+            return 0
+        }
+        set(_) {}
+    }
 }
 
 @!APILevel[

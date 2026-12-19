@@ -573,11 +573,11 @@ public enum FileGenerationMode {
 
 class EncoderInfoImpl {
     var mimeType_: CodecMimeType = CodecMimeType.AudioAac
-    var bitRate_: ?Range = None
-    var frameRate_: ?Range = None
-    var width_: ?Range = None
-    var height_: ?Range = None
-    var channels_: ?Range = None
+    var bitRate_: ?EncoderInfoRange = None
+    var frameRate_: ?EncoderInfoRange = None
+    var width_: ?EncoderInfoRange = None
+    var height_: ?EncoderInfoRange = None
+    var channels_: ?EncoderInfoRange = None
     var sampleRate_: ?Array<Int32> = None
     var encoderType_: String = ""
 }
@@ -615,7 +615,7 @@ public class EncoderInfo {
         since: "26.1.0",
         syscap: "SystemCapability.Multimedia.Media.AVRecorder"
     ]
-    public mut prop bitRate: ?Range {
+    public mut prop bitRate: ?EncoderInfoRange {
         get() {
             return encoderInfoImpl.bitRate_
         }
@@ -632,7 +632,7 @@ public class EncoderInfo {
         since: "26.1.0",
         syscap: "SystemCapability.Multimedia.Media.AVRecorder"
     ]
-    public mut prop frameRate: ?Range {
+    public mut prop frameRate: ?EncoderInfoRange {
         get() {
             return encoderInfoImpl.frameRate_
         }
@@ -649,7 +649,7 @@ public class EncoderInfo {
         since: "26.1.0",
         syscap: "SystemCapability.Multimedia.Media.AVRecorder"
     ]
-    public mut prop width: ?Range {
+    public mut prop width: ?EncoderInfoRange {
         get() {
             return encoderInfoImpl.width_
         }
@@ -666,7 +666,7 @@ public class EncoderInfo {
         since: "26.1.0",
         syscap: "SystemCapability.Multimedia.Media.AVRecorder"
     ]
-    public mut prop height: ?Range {
+    public mut prop height: ?EncoderInfoRange {
         get() {
             return encoderInfoImpl.height_
         }
@@ -684,7 +684,7 @@ public class EncoderInfo {
         since: "26.1.0",
         syscap: "SystemCapability.Multimedia.Media.AVRecorder"
     ]
-    public mut prop channels: ?Range {
+    public mut prop channels: ?EncoderInfoRange {
         get() {
             return encoderInfoImpl.channels_
         }
@@ -728,20 +728,20 @@ public class EncoderInfo {
     }
 }
 
-class RangeImpl {
+class EncoderInfoRangeImpl {
     var min_: Int32 = 0
     var max_: Int32 = 0
 }
 
 /**
- * Provides Range with lower and upper limit.
+ * Provides EncoderInfoRange with lower and upper limit.
  */
 @!APILevel[
     since: "26.1.0",
     syscap: "SystemCapability.Multimedia.Media.AVRecorder"
 ]
-public class Range {
-    private var rangeImpl: RangeImpl = RangeImpl()
+public class EncoderInfoRange {
+    private var rangeImpl: EncoderInfoRangeImpl = EncoderInfoRangeImpl()
 
     /**
      * Minimum value.
