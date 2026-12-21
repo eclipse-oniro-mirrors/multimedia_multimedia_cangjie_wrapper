@@ -604,11 +604,11 @@ protected struct CRange {
     }
 
     // C++ 未设置约定：min/max 均 <= 0 视为未提供
-    func toOptRange(): ?Range {
+    func toOptRange(): ?EncoderInfoRange {
         if (minVal <= 0 && maxVal <= 0) {
-            return None<Range>
+            return None<EncoderInfoRange>
         }
-        let result = Range()
+        let result = EncoderInfoRange()
         result.min = minVal
         result.max = maxVal
         return Some(result)
