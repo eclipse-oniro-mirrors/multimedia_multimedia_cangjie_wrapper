@@ -190,7 +190,6 @@ public class AVPlayer {
      * or completed state. This API uses an asynchronous callback to return the result.
      *
      * @param { AsyncCallback<Unit> } callback - Callback used to return the result.
-     * @throws { BusinessException } 801 - Capability not supported. Return by callback.
      * @throws { BusinessException } 5400102 - Operation not allowed. Return by callback.
      */
     @!APILevel[
