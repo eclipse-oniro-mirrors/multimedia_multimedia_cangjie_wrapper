@@ -196,8 +196,7 @@ public class AVTranscoderConfig {
         }
     }
 
-    // FFI 转换层取原始可选值：公开 getter 的 CftMpeg4 兜底会掩盖 None，
-    // 而原生对缺省 fileFormat 的契约是 prepare 报 401（空串走 FORMAT_DEFAULT 被 native 拒绝）
+    // the raw optional is required: unset fileFormat must reach native (prepare fails with 401), not the getter's CftMpeg4 fallback
     internal prop fileFormatRaw: ?ContainerFormatType {
         get() {
             return avTranscoderConfigImpl.fileFormat_
@@ -249,7 +248,6 @@ public class AVTranscoderConfig {
 }
 
 class AVTranscoderImpl <: RemoteDataLite {
-    // 事件注册表（C++ OffXxx(id) 为全注销）
     let completeList_ = ArrayList<(CallbackObject, Int64)>()
     let completeMutex_ = Mutex()
     let errorList_ = ArrayList<(CallbackObject, Int64)>()
@@ -548,8 +546,7 @@ public class AVTranscoder {
                 return
             }
             unsafe {
-                // onError 契约要求错误码随事件上报（errCode 已是 ExtAPI9 口径）；
-                // msg 由 C++ CJLambda 适配层释放，此处先取 String 再上报
+                // the error code travels with the event (ExtAPI9); C++ frees msg after the call
                 let wrapper = {errCode: Int32, msg: CString =>
                     let message = msg.toString()
                     AV_PLAYER_LOG.error("AVTranscoder onError: ${errCode}, ${message}")

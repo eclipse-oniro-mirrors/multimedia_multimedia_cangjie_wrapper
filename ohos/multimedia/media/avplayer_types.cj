@@ -683,7 +683,7 @@ public enum PlaybackInfoKey {
     | ...
 
     static func parse(value: Int32): PlaybackInfoKey {
-        // C++ g_xxxCode：0~4 与 PlaybackInfoKey 成员顺序一致
+        // C++ g_xxxCode: 0~4 matches the PlaybackInfoKey member order
         match (value) {
             case 0 => PlaybackInfoKey.ServerIpAddress
             case 1 => PlaybackInfoKey.AvgDownloadRate

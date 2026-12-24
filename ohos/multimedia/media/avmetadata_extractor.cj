@@ -56,7 +56,6 @@ class AVMetadataExtractorImpl <: RemoteDataLite {
 ]
 public func createAVMetadataExtractor(callback: AsyncCallback<AVMetadataExtractor>): Unit {
     spawn { =>
-        // C++ 无 errCode 出参，返回值<=0 视为创建失败
         let id = unsafe { FfiCreateAVMetadataExtractor() }
         if (id <= 0) {
             AV_PLAYER_LOG.error("AVMetadataExtractor createAVMetadataExtractor failed: no memory")
@@ -115,7 +114,7 @@ public class AVMetadataExtractor {
             var cFd = CAVFileDescriptor(0, 0, -1)
             let errCode = unsafe { FfiAVMetadataExtractorGetFdSrc(avMetadataExtractorImpl.id, inout cFd) }
             throwIfNotSuccess(errCode, "AVMetadataExtractor", "get fdSrc")
-            // C++ 侧无"未设置"信号，恒返回 Some（未设置时为零值）
+            // C++ has no unset signal: unset comes back as zero values
             return Some(cFd.toCJObject())
         }
         set(value) {
@@ -147,7 +146,6 @@ public class AVMetadataExtractor {
     public func fetchMetadata(callback: AsyncCallback<AVMetadata>): Unit {
         var cMetadata = CMetaAVMetadata()
         let errCode = unsafe { FfiFetchMetadata(avMetadataExtractorImpl.id, inout cMetadata) }
-        // 消费式转换（toCJObject 释放全部 C++ malloc 内存）
         let metadata = cMetadata.toCJObject()
         invokeAsyncCallbackData(callback, errCode, metadata, "AVMetadataExtractor", "fetchMetadata")
     }

@@ -53,8 +53,7 @@ public enum StateChangeReason {
     | ...
 
     static func parse(value: Int32): StateChangeReason {
-        // 底层 PlayerOperationReason：1=AUDIO_INTERRUPT, 2=USER_BACKGROUND, 3=CHECK_LIVE_DELAY_TIME
-        // 约定：2 -> Background，其余 -> User（真机复核取值域后修正）
+        // 1=AUDIO_INTERRUPT, 2=USER_BACKGROUND, 3=CHECK_LIVE_DELAY_TIME; 2 -> Background, others -> User (confirm the value range on device)
         if (value == 2) {
             StateChangeReason.Background
         } else {
