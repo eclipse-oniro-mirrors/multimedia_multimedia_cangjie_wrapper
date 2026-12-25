@@ -30,7 +30,6 @@ import std.collection.ArrayList
 import std.sync.Mutex
 
 class AVPlayerImpl <: RemoteDataLite {
-    // 每类事件一组（用户回调, lambdaId）注册表，用于去重与 off 精确注销
     let volumeChangeList_ = ArrayList<(CallbackObject, Int64)>()
     let volumeChangeMutex_ = Mutex()
     let endOfStreamList_ = ArrayList<(CallbackObject, Int64)>()
@@ -70,7 +69,6 @@ class AVPlayerImpl <: RemoteDataLite {
     let playbackRateDoneList_ = ArrayList<(CallbackObject, Int64)>()
     let playbackRateDoneMutex_ = Mutex()
 
-    // dataSrc 用户回调与 lambdaId 的缓存（get dataSrc 时回填用）
     var dataSrcCb_: ?Callback3ArgumentWithReturn<ArrayBuffer, UInt32, Int64, Int32> = None
     var dataSrcCbId_: Int64 = 0
 
@@ -342,7 +340,7 @@ public class AVPlayer {
         spawn {
             var errCode: Int32 = 0
             let carr = unsafe { FfiMediaAVPlayerGetSelectedTracks(avPlayerImpl.id, inout errCode) }
-            // 提取指针值，避免闭包捕获 @C struct 局部变量
+            // closures must not capture a local @C struct
             let head = carr.head
             let size = carr.size
             let arr = if (head.isNull()) {
@@ -630,7 +628,7 @@ public class AVPlayer {
             var errCode: Int32 = 0
             let cFd = unsafe { FfiMediaAVPlayerGetAVFileDescriptor(avPlayerImpl.id, inout errCode) }
             throwIfNotSuccess(errCode, "AVPlayer", "get fdSrc")
-            // C++ 侧无"未设置"信号，恒返回 Some（未设置时为零值 fd=0/offset=0/length=0）
+            // C++ has no unset signal: unset comes back as zero-valued Some
             return Some(cFd.toCJObject())
         }
         set(value) {
@@ -640,7 +638,6 @@ public class AVPlayer {
                     unsafe { FfiMediaAVPlayerSetAVFileDescriptor(avPlayerImpl.id, CAVFileDescriptor(fd), inout errCode) }
                     throwIfNotSuccess(errCode, "AVPlayer", "set fdSrc")
                 case None =>
-                    // C++ 无 None 语义，忽略 None 赋值并记录日志
                     AV_PLAYER_LOG.error("AVPlayer set fdSrc failed: None is not supported")
             }
         }
@@ -680,7 +677,6 @@ public class AVPlayer {
             var errCode: Int32 = 0
             let dataSrc = unsafe { FfiMediaAVPlayerGetDataSrc(avPlayerImpl.id, inout errCode) }
             throwIfNotSuccess(errCode, "AVPlayer", "get dataSrc")
-            // 未通过本实例设置过 dataSrc 时（用户回调缺失）返回 None
             if (avPlayerImpl.dataSrcCb_.isNone() || avPlayerImpl.dataSrcCbId_ != dataSrc.callback) {
                 return None<AVDataSrcDescriptor>
             }
@@ -692,10 +688,8 @@ public class AVPlayer {
                     unsafe {
                         let wrapper = {
                             buffer: CArrUI8, length: UInt32, pos: Int64 =>
-                            // CArrUI8 是 C++ 播放引擎的 AVSharedMemory（引擎持有，仓颉只填充）。
-                            // 经 protected 构造将 Array<UInt8> 零拷贝包成 ArrayBuffer 投递（ohos.*
-                            // 同模块内部通道，对应 ArkTS 的 napi_create_external_arraybuffer），
-                            // 用户回调经类型化数组视图原地写，getRawData 读回后回填 C 内存。
+                            // CArrUI8 is the engine-owned AVSharedMemory (Cangjie only fills it), wrapped
+                            // zero-copy into an ArrayBuffer; the user writes in place, getRawData reads back.
                             let arr = Array<UInt8>(Int64(length), repeat: 0)
                             let dataSrcBuffer = ArrayBuffer(arr)
                             let res = descriptor.callback.invoke(None, dataSrcBuffer, length, pos)
@@ -1224,7 +1218,6 @@ public class AVPlayer {
                 return
             }
             unsafe {
-                // CFFI 回调送达三个原始 Int32，直接经 protected 构造 audio.InterruptEvent 后投递
                 let wrapper = {eventType: Int32, forceType: Int32, hintType: Int32 =>
                     AV_PLAYER_LOG.info("onAudioInterrupt: eventType=${eventType}, forceType=${forceType}, hintType=${hintType}")
                     callback.invoke(None, InterruptEvent(eventType, forceType, hintType))}
@@ -1255,7 +1248,7 @@ public class AVPlayer {
                 return
             }
             unsafe {
-                // C++ 适配层在调用后 free(carr.head)，此处只读转换；先提取指针值避免闭包捕获 @C struct 局部变量
+                // read-only (C++ frees carr.head after the call); extract the pointer - closures must not capture @C locals
                 let wrapper = {carr: CArrI32 =>
                     let head = carr.head
                     let size = carr.size
@@ -1310,8 +1303,7 @@ public class AVPlayer {
                 return
             }
             unsafe {
-                // onError 契约（.cj.d @throws 5400101~5411012）要求错误码随事件上报：
-                // C++ 传入的 errorCode 已是 ExtAPI9 口径（如 5400102/5400106），errorMsg 为 native 明细
+                // the error code travels with the event (already ExtAPI9); errorMsg is native detail
                 let wrapper = {errorCode: Int32, errorMsg: CString =>
                     AV_PLAYER_LOG.error("AVPlayer onError: ${errorCode}, ${errorMsg.toString()}")
                     callback.invoke(Some(BusinessException(errorCode, errorMsg.toString())))}
@@ -1344,7 +1336,7 @@ public class AVPlayer {
                 return
             }
             unsafe {
-                // C++ 适配层在调用后 FreeCArrDeviceDescriptor，此处只读转换后投递
+                // read-only: C++ frees the array after the call
                 let wrapper = {info: CAudioStreamDeviceChangeInfo =>
                     callback.invoke(None, cAudioStreamDeviceChangeInfoToAudio(info))}
                 let lambdaData = Callback1Param<CAudioStreamDeviceChangeInfo, Unit>(wrapper)
@@ -1374,7 +1366,7 @@ public class AVPlayer {
                 return
             }
             unsafe {
-                // C++ 适配层在调用后 free(info.text)，toSubtitleInfo 为只读转换
+                // read-only: C++ frees info.text after the call
                 let wrapper = {info: CSubtitleInfo => callback.invoke(None, info.toSubtitleInfo())}
                 let lambdaData = Callback1Param<CSubtitleInfo, Unit>(wrapper)
                 let errCode = FfiMediaAVPlayerOnSubtitleUpdate(avPlayerImpl.id, lambdaData.getID())
@@ -1403,7 +1395,7 @@ public class AVPlayer {
                 return
             }
             unsafe {
-                // C++ 适配层在调用后 FreeCArrCMediaDescription，toMapsRead 为只读转换
+                // read-only: C++ frees the array after the call
                 let wrapper = {carr: CArrCMediaDescription => callback.invoke(None, carr.toMapsRead())}
                 let lambdaData = Callback1Param<CArrCMediaDescription, Unit>(wrapper)
                 let errCode = FfiMediaAVPlayerOnTrackInfoUpdate(avPlayerImpl.id, lambdaData.getID())
@@ -1431,7 +1423,7 @@ public class AVPlayer {
                 return
             }
             unsafe {
-                // C++ 适配层在调用后 free(vec.head)，此处只读转换
+                // read-only: C++ frees the buffer after the call
                 let wrapper = {carr: CArrCFloat => callback.invoke(None, carr.toFloatArray())}
                 let lambdaData = Callback1Param<CArrCFloat, Unit>(wrapper)
                 let errCode = FfiMediaAVPlayerOnAmplitudeUpdate(avPlayerImpl.id, lambdaData.getID())
@@ -1458,7 +1450,7 @@ public class AVPlayer {
                 return
             }
             unsafe {
-                // C++ 适配层在调用后 free(cstr)，此处只读
+                // read-only: C++ frees the string after the call
                 let wrapper = {stateStr: CString, reason: Int32 =>
                     callback.invoke(None, AVPlayerState.parse(stateStr.toString()), StateChangeReason.parse(reason))}
                 let lambdaData = Callback2Param<CString, Int32, Unit>(wrapper)

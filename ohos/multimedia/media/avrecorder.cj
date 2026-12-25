@@ -26,8 +26,9 @@ import ohos.multimedia.audio.AudioCapturerChangeInfo
 import std.sync.Mutex
 
 class AVRecorderImpl <: RemoteDataLite {
-    // 每事件为单槽存储（后注册覆盖先注册）
-    // 字段值 = (用户回调, lambdaId)；None代表该事件当前无生效回调
+    // Single slot per event; lambdaId is bookkeeping only. Overwrite/off() drops the native std::function;
+    // ~RemoteData then cleans the Cangjie entry via OHOSFFIReleaseFFIData. Never call releaseFFIData here:
+    // it deletes from the native ffiDataStore_, where colliding ids remove unrelated objects.
     let errorMutex_ = Mutex()
     let stateChangeMutex_ = Mutex()
     let audioCapturerChangeMutex_ = Mutex()
@@ -164,11 +165,11 @@ public class AVRecorder {
             var errCode: Int32 = 0
             let cConfig = unsafe { FfiOHOSMediaAVRecorderGetAVRecorderConfig(avRecorderImpl.id, inout errCode) }
             if (errCode == SUCCESS_CODE) {
-                // 成功路径：C++ malloc 的字符串由 toCJConfig 消费式释放
+                // toCJConfig consumes the C++-malloc'd strings
                 let config = cConfig.toCJConfig()
                 invokeAsyncCallbackData(callback, errCode, config, "AVRecorder", "getAVRecorderConfig")
             } else {
-                // 失败路径：C++ 返回零初始化结构（无 malloc）；free 兜底防部分填充场景（全空指针防护）
+                // C++ returns a zero-initialized struct; free() is a null-safe guard
                 cConfig.free()
                 let errorCode = codeTransform(errCode)
                 AV_PLAYER_LOG.error("AVRecorder getAVRecorderConfig failed: ${getErrorMsg(errorCode)}")
@@ -238,7 +239,6 @@ public class AVRecorder {
         throwexception: true
     ]
     public func updateRotation(rotation: Int32, callback: AsyncCallback<Unit>): Unit {
-        // 参数校验：仅支持 0/90/180/270
         if (rotation != 0 && rotation != 90 && rotation != 180 && rotation != 270) {
             AV_PLAYER_LOG.error("AVRecorder updateRotation failed: rotation ${rotation} is not supported, should be 0, 90, 180 or 270")
             throw BusinessException(401, "The rotation parameter value should be one of the following values: 0, 90, 180, 270.")
@@ -491,7 +491,6 @@ public class AVRecorder {
         spawn {
             var errCode: Int32 = 0
             let cInfo = unsafe { FfiOHOSMediaAVRecorderGetCurrentAudioCapturerInfo(avRecorderImpl.id, inout errCode) }
-            // FFI 返回方向：C++ malloc 后无人释放，仓颉侧先完成只读转换，再释放 deviceDescriptors
             if (errCode == SUCCESS_CODE) {
                 unsafe {
                     let info = cAudioCapturerChangeInfoToAudio(cInfo)
@@ -534,29 +533,25 @@ public class AVRecorder {
     ]
     public func onError(callback: Callback0Argument): Unit {
         synchronized(avRecorderImpl.errorMutex_) {
-            var oldLambdaId: ?Int64 = None
-            if (let Some((registered, lambdaId)) <- avRecorderImpl.errorCb_) {
+            if (let Some((registered, _)) <- avRecorderImpl.errorCb_) {
                 if (refEq(registered, callback)) {
                     AV_PLAYER_LOG.info("AVRecorder onError: The callback is already registered")
                     return
                 }
-                oldLambdaId = lambdaId
             }
             unsafe {
-                // onError 契约要求错误码随事件上报（value.code 已是 ExtAPI9 口径）；
-                // C++ 适配层在调用后 free(errorInfo.msg)，此处先取 String 再上报
+                // the error code travels with the event (ExtAPI9); C++ frees msg after the call
                 let wrapper = {value: CErrorInfo =>
                     let msg = value.msg.toString()
                     AV_PLAYER_LOG.error("AVRecorder onError: ${value.code}, ${msg}")
                     callback.invoke(Some(BusinessException(value.code, msg)))}
                 let lambdaData = Callback1Param<CErrorInfo, Unit>(wrapper)
                 let errCode = FfiOHOSMediaAVRecorderOn(avRecorderImpl.id, RECORDER_EVENT_ERROR, lambdaData.getID())
+                if (errCode != SUCCESS_CODE) {
+                    lambdaData.destroySelf()
+                }
                 throwIfNotSuccess(errCode, "AVRecorder", "onError")
                 avRecorderImpl.errorCb_ = (callback, lambdaData.getID())
-            }
-            // 释放被覆盖旧 lambda 的 FFIData
-            if (let Some(id) <- oldLambdaId) {
-                releaseFFIData(id)
             }
         }
     }
@@ -575,28 +570,25 @@ public class AVRecorder {
     ]
     public func onStateChange(callback: OnAVRecorderStateChangeHandler): Unit {
         synchronized(avRecorderImpl.stateChangeMutex_) {
-            var oldLambdaId: ?Int64 = None
-            if (let Some((registered, lambdaId)) <- avRecorderImpl.stateChangeCb_) {
+            if (let Some((registered, _)) <- avRecorderImpl.stateChangeCb_) {
                 if (refEq(registered, callback)) {
                     AV_PLAYER_LOG.info("AVRecorder onStateChange: The callback is already registered")
                     return
                 }
-                oldLambdaId = lambdaId
             }
             unsafe {
-                // C++ 适配层在调用后 free(handler.state)，此处只读
+                // read-only: C++ frees handler.state after the call
                 let wrapper = {value: CStateChangeHandler =>
                     callback.invoke(None, AVRecorderState.parse(value.state.toString()),
                         StateChangeReason.parse(value.reason))}
                 let lambdaData = Callback1Param<CStateChangeHandler, Unit>(wrapper)
                 let errCode = FfiOHOSMediaAVRecorderOn(avRecorderImpl.id, RECORDER_EVENT_STATE_CHANGE,
                     lambdaData.getID())
+                if (errCode != SUCCESS_CODE) {
+                    lambdaData.destroySelf()
+                }
                 throwIfNotSuccess(errCode, "AVRecorder", "onStateChange")
                 avRecorderImpl.stateChangeCb_ = (callback, lambdaData.getID())
-            }
-            // 释放被覆盖旧 lambda 的 FFIData
-            if (let Some(id) <- oldLambdaId) {
-                releaseFFIData(id)
             }
         }
     }
@@ -615,27 +607,24 @@ public class AVRecorder {
     ]
     public func onAudioCapturerChange(callback: Callback1Argument<AudioCapturerChangeInfo>): Unit {
         synchronized(avRecorderImpl.audioCapturerChangeMutex_) {
-            var oldLambdaId: ?Int64 = None
-            if (let Some((registered, lambdaId)) <- avRecorderImpl.audioCapturerChangeCb_) {
+            if (let Some((registered, _)) <- avRecorderImpl.audioCapturerChangeCb_) {
                 if (refEq(registered, callback)) {
                     AV_PLAYER_LOG.info("AVRecorder onAudioCapturerChange: The callback is already registered")
                     return
                 }
-                oldLambdaId = lambdaId
             }
             unsafe {
-                // C++ 适配层在调用后 FreeCArrDeviceDescriptor，此处只读转换后投递
+                // read-only: C++ frees the array after the call
                 let wrapper = {value: CAudioCapturerChangeInfo =>
                     callback.invoke(None, cAudioCapturerChangeInfoToAudio(value))}
                 let lambdaData = Callback1Param<CAudioCapturerChangeInfo, Unit>(wrapper)
                 let errCode = FfiOHOSMediaAVRecorderOn(avRecorderImpl.id, RECORDER_EVENT_AUDIO_CAPTURE_CHANGE,
                     lambdaData.getID())
+                if (errCode != SUCCESS_CODE) {
+                    lambdaData.destroySelf()
+                }
                 throwIfNotSuccess(errCode, "AVRecorder", "onAudioCapturerChange")
                 avRecorderImpl.audioCapturerChangeCb_ = (callback, lambdaData.getID())
-            }
-            // 释放被覆盖旧 lambda 的 FFIData
-            if (let Some(id) <- oldLambdaId) {
-                releaseFFIData(id)
             }
         }
     }
@@ -715,8 +704,8 @@ public class AVRecorder {
     }
 
     private func offErrorAll(): Unit {
-        if (let Some((_, lambdaId)) <- avRecorderImpl.errorCb_) {
-            offRecorderEventAll(avRecorderImpl.id, RECORDER_EVENT_ERROR, lambdaId, "offError")
+        if (let Some(_) <- avRecorderImpl.errorCb_) {
+            offRecorderEventAll(avRecorderImpl.id, RECORDER_EVENT_ERROR, "offError")
             avRecorderImpl.errorCb_ = None
         } else {
             AV_PLAYER_LOG.info("AVRecorder offError: The event is not registered")
@@ -735,8 +724,8 @@ public class AVRecorder {
     }
 
     private func offStateChangeAll(): Unit {
-        if (let Some((_, lambdaId)) <- avRecorderImpl.stateChangeCb_) {
-            offRecorderEventAll(avRecorderImpl.id, RECORDER_EVENT_STATE_CHANGE, lambdaId, "offStateChange")
+        if (let Some(_) <- avRecorderImpl.stateChangeCb_) {
+            offRecorderEventAll(avRecorderImpl.id, RECORDER_EVENT_STATE_CHANGE, "offStateChange")
             avRecorderImpl.stateChangeCb_ = None
         } else {
             AV_PLAYER_LOG.info("AVRecorder offStateChange: The event is not registered")
@@ -755,8 +744,8 @@ public class AVRecorder {
     }
 
     private func offAudioCapturerChangeAll(): Unit {
-        if (let Some((_, lambdaId)) <- avRecorderImpl.audioCapturerChangeCb_) {
-            offRecorderEventAll(avRecorderImpl.id, RECORDER_EVENT_AUDIO_CAPTURE_CHANGE, lambdaId, "offAudioCapturerChange")
+        if (let Some(_) <- avRecorderImpl.audioCapturerChangeCb_) {
+            offRecorderEventAll(avRecorderImpl.id, RECORDER_EVENT_AUDIO_CAPTURE_CHANGE, "offAudioCapturerChange")
             avRecorderImpl.audioCapturerChangeCb_ = None
         } else {
             AV_PLAYER_LOG.info("AVRecorder offAudioCapturerChange: The event is not registered")
@@ -791,19 +780,13 @@ public class AVRecorder {
     }
 }
 
-
-/// 精确注销指定事件（按 lambdaId 调 OffWithCallbackId 并释放对应 FFIData）。
 private func offRecorderEventWithCallbackId(id: Int64, event: Int32, lambdaId: Int64,
     funcName: String): Unit {
     let errCode = unsafe { FfiOHOSMediaAVRecorderOffWithCallbackId(id, event, lambdaId) }
     throwIfNotSuccess(errCode, "AVRecorder", funcName)
-    releaseFFIData(lambdaId)
 }
 
-/// 全量注销指定事件（调 Off 并释放当前已注册回调的 FFIData）。
-private func offRecorderEventAll(id: Int64, event: Int32, lambdaId: Int64,
-    funcName: String): Unit {
+private func offRecorderEventAll(id: Int64, event: Int32, funcName: String): Unit {
     let errCode = unsafe { FfiOHOSMediaAVRecorderOff(id, event) }
     throwIfNotSuccess(errCode, "AVRecorder", funcName)
-    releaseFFIData(lambdaId)
 }

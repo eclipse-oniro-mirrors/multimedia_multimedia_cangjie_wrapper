@@ -15,9 +15,7 @@
 
 // The Cangjie API is in Beta. For details on its capabilities and limitations, please refer to the README file.
 
-// FFI 声明层：@C struct 镜像 + foreign func 声明 + 枚举/字符串转换 helper。
-// 镜像基准：player_framework/frameworks/cj/{avplayer,avrecorder,soundpool,avtranscoder,metadatahelper}
-// 注意：AVImageGenerator 的 5 个 foreign 声明保留在 avimage_generator.cj 内联，勿在此重复声明。
+// AVImageGenerator's foreign declarations are inline in avimage_generator.cj; do not redeclare them here.
 
 package ohos.multimedia.media
 
@@ -30,26 +28,19 @@ import std.collection.{HashMap, ArrayList}
 const MEDIA_UNSUPPORTED_FORMAT: Int32 = 5400106
 const INVALID_INT: Int32 = -1
 
-// AVRecorder On/Off 事件 type（cj_avrecorder_callback.h:38-40）
 internal const RECORDER_EVENT_STATE_CHANGE: Int32 = 1
 internal const RECORDER_EVENT_ERROR: Int32 = 2
 internal const RECORDER_EVENT_AUDIO_CAPTURE_CHANGE: Int32 = 3
 
-// SoundPool Off 事件 type（cj_soundpool_callback.h:31-33）
 internal const SOUNDPOOL_EVENT_LOAD_COMPLETED: Int8 = 0
 internal const SOUNDPOOL_EVENT_PLAY_FINISHED: Int8 = 1
 internal const SOUNDPOOL_EVENT_ERROR: Int8 = 2
 
-// ============================================================================
-// 一、通用 helper
-// ============================================================================
-
-// 表示 C 侧 NULL 字符串（C++ 以 nullptr 表达"未设置"）
 internal func nullCString(): CString {
     unsafe { CString(CPointer<UInt8>()) }
 }
 
-// 仓颉可选字符串 -> C 字符串（None -> nullptr；调用方负责 LibC.free）
+// caller must free the returned C string
 internal func optStringToC(value: ?String): CString {
     match (value) {
         case Some(v) => unsafe { LibC.mallocCString(v) }
@@ -57,7 +48,7 @@ internal func optStringToC(value: ?String): CString {
     }
 }
 
-// C 字符串 -> 仓颉可选字符串（nullptr -> None；非 null 由调用方负责 LibC.free）
+// the C string stays caller-owned (toString copies)
 internal func cStringToOpt(value: CString): ?String {
     if (value.isNull()) {
         return None<String>
@@ -65,11 +56,8 @@ internal func cStringToOpt(value: CString): ?String {
     Some(value.toString())
 }
 
-// ============================================================================
-// 二、audio 事件对象转换：audio 包对事件类仅开放 protected 构造——protected 对
-// ohos.* 同模块的包可见（应用模块编译期拒绝），不进 audio 对外 API 面；枚举解析由
-// audio 包在 protected 构造内完成。media 与 audio 同属 ohos.* 模块，直接构造。
-// ============================================================================
+// audio's event classes expose only protected constructors, visible within the ohos.* module;
+// media, also in ohos.*, constructs them directly (enum parsing stays in audio).
 
 internal func cStrToStr(value: CString): String {
     match (cStringToOpt(value)) {
@@ -78,7 +66,7 @@ internal func cStrToStr(value: CString): String {
     }
 }
 
-// C 镜像（CFFI 出参/回调参数）→ audio 事件对象；只读转换，C 内存由 C++ 侧或 free() 释放
+// read-only; C memory is freed by the C++ side or by free()
 internal func cDeviceDescriptorToAudio(c: CDeviceDescriptor): AudioDeviceDescriptor {
     var sampleRates: Array<Int32> = Array<Int32>()
     var channelCounts: Array<Int32> = Array<Int32>()
@@ -116,18 +104,6 @@ internal func cAudioCapturerChangeInfoToAudio(c: CAudioCapturerChangeInfo): Audi
     return AudioCapturerChangeInfo(c.streamId, c.audioCapturerInfo.source,
         c.audioCapturerInfo.capturerFlags, devices, Some(c.muted))
 }
-
-// ContainerFormatType / CodecMimeType：C++ 侧为字符串（char*），按 ArkTS 字面量互转
-
-
-
-
-// AVPlayerState / AVRecorderState：C++ GetState/onStateChange 返回 ArkTS 字面量字符串
-
-
-// ============================================================================
-// 三、@C struct 镜像（字段与 C++ 头文件逐一对应）
-// ============================================================================
 
 @C
 protected struct CAVFileDescriptor {
@@ -167,7 +143,7 @@ protected struct CPixelMapParams {
 
 // ---- AVPlayer ----
 
-// cj_avplayer_utils.h: CAVDataSrcDescriptor（callback 字段 = 回调 FFIData id）
+// CAVDataSrcDescriptor.callback = the dataSrc callback's FFIData id
 @C
 protected struct CAVDataSrcDescriptor {
     CAVDataSrcDescriptor(
@@ -181,7 +157,6 @@ protected struct CAVDataSrcDescriptor {
     }
 }
 
-// cj_avplayer_utils.h: CPlayStrategy（?UInt32 None->0；?MediaType None->-1；?String None->nullptr）
 @C
 protected struct CPlayStrategy {
     CPlayStrategy(
@@ -217,7 +192,7 @@ protected struct CPlayStrategy {
         this.preferredSubtitleLanguage = optStringToC(strategy.preferredSubtitleLanguage)
     }
 
-    // 出站结构（C++ 读取后），调用方在 FFI 调用完成后释放
+    // outbound: the caller frees after the FFI call returns
     func free(): Unit {
         unsafe {
             if (!preferredAudioLanguage.isNull()) {
@@ -245,7 +220,7 @@ protected struct CSubtitleInfo {
         this.duration = info.duration ?? 0
     }
 
-    // 入站只读转换（onSubtitleUpdate 方向）：C++ 适配层在调用后 free(info.text)，此处不得释放
+    // read-only: the C++ adapter frees info.text after the call
     func toSubtitleInfo(): SubtitleInfo {
         let result = SubtitleInfo()
         result.text = cStringToOpt(text)
@@ -255,7 +230,6 @@ protected struct CSubtitleInfo {
     }
 }
 
-// cj_avplayer_utils.h: CValueType（平面结构，按 key 语义读取对应字段）
 @C
 protected struct CValueType {
     CValueType(
@@ -271,10 +245,7 @@ protected struct CValueType {
     }
 }
 
-// cj_avplayer_utils.h: CMediaDescription（key: char*[]，value: CValueType[]，各 size 个）
-// key→ValueType 语义对照 C++ GetPlayer* 系列：frame_rate->DOUBLE；codec_mime/language/track_name/hdr_type->STRING；其余->INT
-// CValueType 槽位值按 key 分派转换（str 为 null 返回 None，key 不入 map）——
-// 供 CMediaDescription.toMap/toMapRead 复用，避免循环体内再嵌套导致深度超限
+// key -> ValueType per C++ GetPlayer*: frame_rate -> DOUBLE; codec_mime/language/track_name/hdr_type -> STRING; others -> INT
 internal func cMediaValueToValueType(keyStr: String, v: CValueType): ?ValueType {
     match (keyStr) {
         case "frame_rate" => Some(ValueType.DOUBLE(v.dou))
@@ -302,7 +273,6 @@ protected struct CMediaDescription {
         this.size = 0
     }
 
-    // 入站转换（消费式，用于 FFI 返回方向：C++ malloc 后无人释放，本函数释放全部内存），转换后结构不可再用
     func toMap(): HashMap<String, ValueType> {
         let result: HashMap<String, ValueType> = HashMap<String, ValueType>()
         unsafe {
@@ -331,7 +301,7 @@ protected struct CMediaDescription {
         return result
     }
 
-    // 入站只读转换（用于回调方向：C++ 适配层在调用后 FreeCArrCMediaDescription，此处不得释放）
+    // read-only: the C++ adapter frees the memory afterwards
     func toMapRead(): HashMap<String, ValueType> {
         let result: HashMap<String, ValueType> = HashMap<String, ValueType>()
         unsafe {
@@ -354,7 +324,6 @@ protected struct CMediaDescription {
         return result
     }
 
-    // 入站释放（未走 toMap 时使用）
     func free(): Unit {
         unsafe {
             if (key.isNull() || value.isNull()) {
@@ -376,7 +345,6 @@ protected struct CMediaDescription {
     }
 }
 
-// cj_avplayer_utils.h: CArrCMediaDescription
 @C
 protected struct CArrCMediaDescription {
     CArrCMediaDescription(
@@ -389,7 +357,6 @@ protected struct CArrCMediaDescription {
         this.size = 0
     }
 
-    // 入站转换（消费式，用于 FFI 返回方向）：逐元素 toMap 并释放 head 数组，转换后结构不可再用
     func toMaps(): Array<HashMap<String, ValueType>> {
         let result = ArrayList<HashMap<String, ValueType>>()
         unsafe {
@@ -403,7 +370,7 @@ protected struct CArrCMediaDescription {
         return result.toArray()
     }
 
-    // 入站只读转换（用于 onTrackInfoUpdate 回调方向：C++ 适配层随后 FreeCArrCMediaDescription）
+    // read-only: the C++ adapter frees the array afterwards
     func toMapsRead(): Array<HashMap<String, ValueType>> {
         let result = ArrayList<HashMap<String, ValueType>>()
         unsafe {
@@ -416,7 +383,6 @@ protected struct CArrCMediaDescription {
         return result.toArray()
     }
 
-    // 入站释放
     func free(): Unit {
         unsafe {
             if (head.isNull()) {
@@ -430,7 +396,6 @@ protected struct CArrCMediaDescription {
     }
 }
 
-// cj_avplayer_utils.h: CArrFloat（onAmplitudeUpdate）
 @C
 protected struct CArrCFloat {
     CArrCFloat(
@@ -459,9 +424,6 @@ protected struct CArrCFloat {
     }
 }
 
-// cj_avplayer_utils.h: CPlaybackInfo / CArrCPlaybackInfo（getPlaybackInfo，key 0~4）
-// 槽位内单值读取并入 result（读取后释放 malloc 的单值；空槽位跳过）——
-// 从 toPlaybackInfo 循环体拆出，避免深度超限
 internal func putServerIpSlot(value: CPointer<Unit>, result: HashMap<PlaybackInfoKey, ValueType>): Unit {
     unsafe {
         let strPtr = CPointer<CString>(value)
@@ -499,11 +461,10 @@ internal func putInt32Slot(value: CPointer<Unit>, key: PlaybackInfoKey,
     }
 }
 
-// 单条 CPlaybackInfo 并入 result（消费式：读取后释放槽位内 malloc 的值；key 0~4 之外忽略）
 internal func putCPlaybackInfo(info: CPlaybackInfo, result: HashMap<PlaybackInfoKey, ValueType>): Unit {
     let value = info.value
     match (info.key) {
-        case 0 => putServerIpSlot(value, result)    // ServerIpAddress（槽位内为 char*）
+        case 0 => putServerIpSlot(value, result)    // ServerIpAddress
         case 1 => putInt64Slot(value, PlaybackInfoKey.AvgDownloadRate, result)
         case 2 => putInt64Slot(value, PlaybackInfoKey.DownloadRate, result)
         case 3 => putInt32Slot(value, PlaybackInfoKey.IsDownloading, result)
@@ -516,7 +477,7 @@ internal func putCPlaybackInfo(info: CPlaybackInfo, result: HashMap<PlaybackInfo
 protected struct CPlaybackInfo {
     CPlaybackInfo(
         let key: Int32,
-        let value: CPointer<Unit>    // void*，按 key 指向 malloc 的单值（char*/int64/int32）
+        let value: CPointer<Unit>    // void*: one malloc'd value per key (char*/int64/int32)
     ) {}
 }
 
@@ -532,8 +493,6 @@ protected struct CArrCPlaybackInfo {
         this.size = 0
     }
 
-    // 入站转换：拆包为 PlaybackInfo（HashMap<PlaybackInfoKey, ValueType>），并释放全部 value 与数组
-    // 每个分支恰好释放一次：先释放槽位内字符串（仅 key=0），再释放槽位本身
     func toPlaybackInfo(): HashMap<PlaybackInfoKey, ValueType> {
         let result: HashMap<PlaybackInfoKey, ValueType> = HashMap<PlaybackInfoKey, ValueType>()
         if (infos.isNull()) {
@@ -551,7 +510,6 @@ protected struct CArrCPlaybackInfo {
 
 // ---- SoundPool ----
 
-// cj_soundpool.h: CPlayParameters（仓颉 5 字段，其余取 C++ 默认：pitch=1.0, parallelPlayFlag=false, cacheDir=nullptr）
 @C
 protected struct CPlayParameters {
     CPlayParameters(
@@ -590,7 +548,6 @@ protected struct CPlayParameters {
 
 // ---- AVRecorder ----
 
-// avrecorder_common.h: CRange（字段名 minVal/maxVal ↔ 仓颉 min/max）
 @C
 protected struct CRange {
     CRange(
@@ -603,7 +560,7 @@ protected struct CRange {
         this.maxVal = 0
     }
 
-    // C++ 未设置约定：min/max 均 <= 0 视为未提供
+    // C++ convention: min/max <= 0 means not set
     func toOptRange(): ?EncoderInfoRange {
         if (minVal <= 0 && maxVal <= 0) {
             return None<EncoderInfoRange>
@@ -615,7 +572,7 @@ protected struct CRange {
     }
 }
 
-// avrecorder_common.h: CErrorInfo（onError 回调入参；C++ 适配层在调用后 free(msg)，仓颉只读）
+// onError arg; the C++ adapter frees msg after the call
 @C
 protected struct CErrorInfo {
     CErrorInfo(
@@ -624,7 +581,7 @@ protected struct CErrorInfo {
     ) {}
 }
 
-// avrecorder_common.h: CStateChangeHandler（onStateChange 回调入参；C++ 适配层在调用后 free(state)，仓颉只读）
+// onStateChange arg; the C++ adapter frees state after the call
 @C
 protected struct CStateChangeHandler {
     CStateChangeHandler(
@@ -633,7 +590,7 @@ protected struct CStateChangeHandler {
     ) {}
 }
 
-// cj_soundpool_callback.h: CJException（onError 回调入参；C++ 侧 MallocCString 后未释放，仓颉读取后 free 防泄漏）
+// SoundPool onError arg; C++ never frees msg - free it here after reading
 @C
 protected struct CJException {
     CJException(
@@ -642,7 +599,6 @@ protected struct CJException {
     ) {}
 }
 
-// avrecorder_common.h: CLocation
 @C
 protected struct CLocation {
     CLocation(
@@ -664,8 +620,7 @@ protected struct CLocation {
     }
 }
 
-// avrecorder_common.h: CAVRecorderProfile（fileFormat/audioCodec/videoCodec 为字符串字段）
-// ?Int32 未设置 -> -1（对应 C++ INVALID_RECORDER_VALUE）
+// unset ?Int32 -> -1 (C++ INVALID_RECORDER_VALUE)
 @C
 protected struct CAVRecorderProfile {
     CAVRecorderProfile(
@@ -733,7 +688,6 @@ protected struct CAVRecorderProfile {
         }
     }
 
-    // 入站转换 + 释放（getAVRecorderConfig 方向）
     func toCJProfile(): AVRecorderProfile {
         let result = AVRecorderProfile()
         if (!fileFormat.isNull()) {
@@ -773,7 +727,6 @@ protected struct CAVRecorderProfile {
     }
 }
 
-// avrecorder_common.h: CHashStrStrPair / CHashStrStrArr（AVMetadata.customInfo）
 @C
 protected struct CHashStrStrPair {
     CHashStrStrPair(
@@ -812,7 +765,6 @@ protected struct CHashStrStrArr {
         this.size = count
     }
 
-    // 入站转换 + 释放（C++ malloc 的 key/value 由本函数释放）
     func toHashMap(): HashMap<String, String> {
         let result = HashMap<String, String>()
         unsafe {
@@ -836,7 +788,6 @@ protected struct CHashStrStrArr {
         return result
     }
 
-    // 出站释放
     func free(): Unit {
         unsafe {
             if (headers.isNull()) {
@@ -856,8 +807,7 @@ protected struct CHashStrStrArr {
     }
 }
 
-// avrecorder_common.h: CAVMetadata（注意：与 metadatahelper 的 CAVMetadata 布局不同）
-// 注意：C++ videoWeight ↔ 仓颉 videoWidth；?String None -> nullptr；?HdrType None -> -1
+// layout differs from metadatahelper's CAVMetadata; C++ videoWeight maps to Cangjie videoWidth
 @C
 protected struct CAVMetadata {
     CAVMetadata(
@@ -944,7 +894,6 @@ protected struct CAVMetadata {
         this.isValid = true
     }
 
-    // 入站转换（AVRecorderConfig.getAVRecorderConfig 方向）：读取并释放 C++ malloc 内存
     func toCJMetadata(): AVMetadata {
         let result = AVMetadata()
         result.album = cStringToOpt(album)
@@ -979,7 +928,7 @@ protected struct CAVMetadata {
         return result
     }
 
-    // 出站释放（prepare 方向，C++ 读取后调用）
+    // outbound: free after the FFI call returns
     func free(): Unit {
         freeStrings()
         customInfo.free()
@@ -1009,7 +958,7 @@ protected struct CAVRecorderConfig {
         let videoSourceType: Int32,
         let fileGenerationMode: Int32,
         let metadata: CAVMetadata,
-        let maxDuration: Int32    // 默认 INT32_MAX
+        let maxDuration: Int32
     ) {}
 
     init() {
@@ -1044,7 +993,6 @@ protected struct CAVRecorderConfig {
         this.maxDuration = config.maxDuration ?? 2147483647
     }
 
-    // 入站转换（getAVRecorderConfig 方向）：读取并释放 C++ malloc 内存
     func toCJConfig(): AVRecorderConfig {
         let profile = profile.toCJProfile()
         let urlStr = url.toString()
@@ -1074,7 +1022,7 @@ protected struct CAVRecorderConfig {
         return result
     }
 
-    // 出站释放（prepare 方向）
+    // outbound: free after the FFI call returns
     func free(): Unit {
         profile.free()
         metadata.free()
@@ -1086,12 +1034,10 @@ protected struct CAVRecorderConfig {
     }
 }
 
-// avrecorder_common.h: CEncoderInfo / CArrEncoderInfo（mimeType 为 CodecMimeType 字符串）
-// 本结构由 C++ 构造（入站），无默认 init
 @C
 protected struct CEncoderInfo {
     CEncoderInfo(
-        let mimeType: CString,        // CodecMimeType 字符串
+        let mimeType: CString,
         let `type`: CString,
         let bitRate: CRange,
         let frameRate: CRange,
@@ -1101,7 +1047,6 @@ protected struct CEncoderInfo {
         let sampleRates: CArrI32
     ) {}
 
-    // 入站转换 + 释放（getAvailableEncoder 方向）
     func toCJEncoderInfo(): EncoderInfo {
         let result = EncoderInfo()
         if (!mimeType.isNull()) {
@@ -1145,7 +1090,6 @@ protected struct CArrEncoderInfo {
         this.size = 0
     }
 
-    // 入站转换 + 释放
     func toEncoderInfoArray(): Array<EncoderInfo> {
         let result = ArrayList<EncoderInfo>()
         unsafe {
@@ -1160,7 +1104,6 @@ protected struct CArrEncoderInfo {
     }
 }
 
-// avrecorder_common.h: 采集器信息族
 @C
 protected struct CAudioCapturerInfo {
     CAudioCapturerInfo(
@@ -1210,7 +1153,6 @@ protected struct CArrDeviceDescriptor {
         this.size = 0
     }
 
-    // 入站释放
     func free(): Unit {
         unsafe {
             if (head.isNull()) {
@@ -1261,7 +1203,6 @@ protected struct CAudioCapturerChangeInfo {
         this.streamId = 0
     }
 
-    // 入站释放（getCurrentAudioCapturerInfo / onAudioCapturerChange 方向）
     func free(): Unit {
         deviceDescriptors.free()
     }
@@ -1269,7 +1210,6 @@ protected struct CAudioCapturerChangeInfo {
 
 // ---- AVTranscoder ----
 
-// avtranscoder_ffi.h: CAVTransCoderConfig（audioCodecFormat/fileFormat/videoCodecFormat 为字符串字段）
 @C
 protected struct CAVTransCoderConfig {
     CAVTransCoderConfig(
@@ -1316,9 +1256,8 @@ protected struct CAVTransCoderConfig {
     }
 }
 
-// ---- AVMetadataExtractor（metadatahelper_util.h 布局，与 recorder 的 CAVMetadata 不同）----
+// ---- AVMetadataExtractor ----
 
-// metadatahelper_util.h: CLocation（float 坐标）
 @C
 protected struct CMetaLocation {
     protected var latitude: Float32
@@ -1337,7 +1276,6 @@ protected struct CMetaLocation {
     }
 }
 
-// metadatahelper_util.h: CCustomInfo
 @C
 protected struct CCustomInfo {
     protected var key: CPointer<CString>
@@ -1373,7 +1311,6 @@ protected struct CCustomInfo {
     }
 }
 
-// metadatahelper_util.h: CAVMetadata（fetchMetadata 出参）
 @C
 protected struct CMetaAVMetadata {
     protected var album: CString
@@ -1473,7 +1410,7 @@ protected struct CMetaAVMetadata {
     }
 }
 
-// ---- 音频侧依赖（镜像 multimedia_audio_ffi.h）----
+// ---- audio dependencies ----
 
 @C
 protected struct CAudioRendererInfo {
@@ -1500,25 +1437,16 @@ protected struct CAudioStreamDeviceChangeInfo {
         this.deviceDescriptors = CArrDeviceDescriptor()
     }
 
-    // 入站释放（onAudioOutputDeviceChangeWithInfo 方向）
     func free(): Unit {
         deviceDescriptors.free()
     }
 }
 
-// ============================================================================
-// 四、foreign func 声明（与 C++ FFI_EXPORT 符号一一对应）
-// ============================================================================
-
 foreign {
-    // ------------------------------------------------------------------
-    // AVPlayer（cj_avplayer_ffi.h）
-    // ------------------------------------------------------------------
+    // ---- AVPlayer ----
 
-    // 创建
     func FfiMediaCreateAVPlayer(errCode: CPointer<Int32>): Int64
 
-    // 属性 Get/Set
     func FfiMediaAVPlayerGetUrl(id: Int64, errCode: CPointer<Int32>): CString
     func FfiMediaAVPlayerSetUrl(id: Int64, url: CString, errCode: CPointer<Int32>): Unit
     func FfiMediaAVPlayerGetAVFileDescriptor(id: Int64, errCode: CPointer<Int32>): CAVFileDescriptor
@@ -1541,7 +1469,6 @@ foreign {
     func FfiMediaAVPlayerGetWidth(id: Int64, errCode: CPointer<Int32>): Int32
     func FfiMediaAVPlayerGetHeight(id: Int64, errCode: CPointer<Int32>): Int32
 
-    // 生命周期（同步返回错误码）
     func FfiMediaAVPlayerPrepare(id: Int64): Int32
     func FfiMediaAVPlayerPlay(id: Int64): Int32
     func FfiMediaAVPlayerPause(id: Int64): Int32
@@ -1550,7 +1477,6 @@ foreign {
     func FfiMediaAVPlayerRelease(id: Int64): Int32
     func FfiMediaAVPlayerSeek(id: Int64, time: Int32, mode: Int32): Int32
 
-    // 控制
     func FfiMediaAVPlayerSetPlaybackStrategy(id: Int64, strategy: CPlayStrategy): Int32
     func FfiMediaAVPlayerSetMediaMuted(id: Int64, mediaType: Int32, muted: Bool): Int32
     func FfiMediaAVPlayerGetSelectedTracks(id: Int64, errCode: CPointer<Int32>): CArrI32
@@ -1562,7 +1488,6 @@ foreign {
     func FfiMediaAVPlayerGetPlaybackInfo(id: Int64, errCode: CPointer<Int32>): CArrCPlaybackInfo
     func FfiMediaAVPlayerGetTrackDescription(id: Int64, errCode: CPointer<Int32>): CArrCMediaDescription
 
-    // 事件注册/注销（callbackId = CallbackNParam.getID()）
     func FfiMediaAVPlayerOnStateChange(id: Int64, callbackId: Int64): Int32
     func FfiMediaAVPlayerOffStateChange(id: Int64, callbackId: Int64): Int32
     func FfiMediaAVPlayerOffStateChangeAll(id: Int64): Int32
@@ -1621,9 +1546,7 @@ foreign {
     func FfiMediaAVPlayerOffAmplitudeUpdate(id: Int64, callbackId: Int64): Int32
     func FfiMediaAVPlayerOffAmplitudeUpdateAll(id: Int64): Int32
 
-    // ------------------------------------------------------------------
-    // AVRecorder（avrecorder_ffi.h）；On/Off type：1=StateChange, 2=Error, 3=AudioCapturerChange
-    // ------------------------------------------------------------------
+    // ---- AVRecorder ----
     func FfiOHOSMediaAVRecorderCreateAVRecorder(errCode: CPointer<Int32>): Int64
     func FfiOHOSMediaAVRecorderPrepare(id: Int64, config: CAVRecorderConfig): Int32
     func FfiOHOSMediaAVRecorderGetInputSurface(id: Int64, errCode: CPointer<Int32>): CString
@@ -1643,9 +1566,7 @@ foreign {
     func FfiOHOSMediaAVRecorderGetEncoderInfo(id: Int64, errCode: CPointer<Int32>): CArrEncoderInfo
     func FfiOHOSMediaAVRecorderGetState(id: Int64, errCode: CPointer<Int32>): CString
 
-    // ------------------------------------------------------------------
-    // SoundPool（soundpool_ffi.h）；Off type：0=LoadCompleted, 1=PlayFinished, 2=Error
-    // ------------------------------------------------------------------
+    // ---- SoundPool ----
     func FfiSoundPoolCreateSoundPool(maxStreams: Int32, info: CAudioRendererInfo, errorCode: CPointer<Int32>): Int64
     func FfiSoundPoolLoadURI(id: Int64, uri: CString, errorCode: CPointer<Int32>): Int32
     func FfiSoundPoolLoad(id: Int64, fd: Int32, offset: Int64, length: Int64, errorCode: CPointer<Int32>): Int32
@@ -1662,9 +1583,7 @@ foreign {
     func FfiSoundPoolOnError(id: Int64, callbackId: Int64): Unit
     func FfiSoundPoolOff(id: Int64, eventType: Int8): Unit
 
-    // ------------------------------------------------------------------
-    // AVTranscoder（avtranscoder_ffi.h）
-    // ------------------------------------------------------------------
+    // ---- AVTranscoder ----
     func FfiAVTranscoderCreateAVTranscoder(errCode: CPointer<Int32>): Int64
     func FfiAVTranscoderPrepare(id: Int64, config: CAVTransCoderConfig): Int32
     func FfiAVTranscoderStart(id: Int64): Int32
@@ -1686,10 +1605,7 @@ foreign {
     func FfiAVTranscoderOffError(id: Int64): Int32
     func FfiAVTranscoderOffErrorWithCallbackId(id: Int64, callbackId: Int64): Int32
 
-    // ------------------------------------------------------------------
-    // AVMetadataExtractor（metadatahelper_ffi.h）
-    // 注意：AVImageGenerator 的 5 个声明在 avimage_generator.cj 内联，勿重复
-    // ------------------------------------------------------------------
+    // ---- AVMetadataExtractor ----
     func FfiCreateAVMetadataExtractor(): Int64
     func FfiFetchMetadata(id: Int64, data: CPointer<CMetaAVMetadata>): Int32
     func FfiAVMetadataExtractorGetFdSrc(id: Int64, fd: CPointer<CAVFileDescriptor>): Int32

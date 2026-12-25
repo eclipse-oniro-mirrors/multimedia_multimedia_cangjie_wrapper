@@ -178,8 +178,9 @@ public class PlayParameters {
 }
 
 class SoundPoolImpl <: RemoteDataLite {
-    // 每事件为单槽存储（后注册覆盖先注册）
-    // 字段值 = (用户回调, lambdaId)；None表示该事件当前无生效回调
+    // Single slot per event; lambdaId is bookkeeping only. Overwrite/off() drops the native std::function;
+    // ~RemoteData then cleans the Cangjie entry via OHOSFFIReleaseFFIData. Never call releaseFFIData here:
+    // it deletes from the native ffiDataStore_, where colliding ids remove unrelated objects.
     let loadCompleteMutex_ = Mutex()
     let playFinishedMutex_ = Mutex()
     let errorMutex_ = Mutex()
@@ -452,23 +453,17 @@ public class SoundPool {
     ]
     public func onLoadComplete(callback: Callback1Argument<Int32>): Unit {
         synchronized(soundPoolImpl.loadCompleteMutex_) {
-            var oldLambdaId: ?Int64 = None
-            if (let Some((registered, lambdaId)) <- soundPoolImpl.loadCompleteCb_) {
+            if (let Some((registered, _)) <- soundPoolImpl.loadCompleteCb_) {
                 if (refEq(registered, callback)) {
                     AV_PLAYER_LOG.info("SoundPool onLoadComplete: The callback is already registered")
                     return
                 }
-                oldLambdaId = lambdaId
             }
             unsafe {
                 let wrapper = {soundId: Int32 => callback.invoke(None, soundId)}
                 let lambdaData = Callback1Param<Int32, Unit>(wrapper)
                 FfiSoundPoolOnLoadCompleted(soundPoolImpl.id, lambdaData.getID())
                 soundPoolImpl.loadCompleteCb_ = (callback, lambdaData.getID())
-            }
-            // 释放被覆盖旧 lambda 的 FFIData
-            if (let Some(id) <- oldLambdaId) {
-                releaseFFIData(id)
             }
         }
     }
@@ -484,23 +479,17 @@ public class SoundPool {
     ]
     public func onPlayFinished(callback: Callback0Argument): Unit {
         synchronized(soundPoolImpl.playFinishedMutex_) {
-            var oldLambdaId: ?Int64 = None
-            if (let Some((registered, lambdaId)) <- soundPoolImpl.playFinishedCb_) {
+            if (let Some((registered, _)) <- soundPoolImpl.playFinishedCb_) {
                 if (refEq(registered, callback)) {
                     AV_PLAYER_LOG.info("SoundPool onPlayFinished: The callback is already registered")
                     return
                 }
-                oldLambdaId = lambdaId
             }
             unsafe {
                 let wrapper = { => callback.invoke(None)}
                 let lambdaData = Callback0Param<Unit>(wrapper)
                 FfiSoundPoolOnPlayFinished(soundPoolImpl.id, lambdaData.getID())
                 soundPoolImpl.playFinishedCb_ = (callback, lambdaData.getID())
-            }
-            // 释放被覆盖旧 lambda 的 FFIData
-            if (let Some(id) <- oldLambdaId) {
-                releaseFFIData(id)
             }
         }
     }
@@ -516,17 +505,14 @@ public class SoundPool {
     ]
     public func onError(callback: Callback0Argument): Unit {
         synchronized(soundPoolImpl.errorMutex_) {
-            var oldLambdaId: ?Int64 = None
-            if (let Some((registered, lambdaId)) <- soundPoolImpl.errorCb_) {
+            if (let Some((registered, _)) <- soundPoolImpl.errorCb_) {
                 if (refEq(registered, callback)) {
                     AV_PLAYER_LOG.info("SoundPool onError: The callback is already registered")
                     return
                 }
-                oldLambdaId = lambdaId
             }
             unsafe {
-                // onError 契约要求错误码随事件上报（value.code 已是 ExtAPI9 口径）；
-                // C++ 侧未 free msg，此处先取 String 再释放防泄漏
+                // C++ never frees msg: copy to String, then free it here; the code travels with the event (ExtAPI9)
                 let wrapper = {value: CJException =>
                     let msg = value.msg.toString()
                     AV_PLAYER_LOG.error("SoundPool onError: ${value.code}, ${msg}")
@@ -537,10 +523,6 @@ public class SoundPool {
                 let lambdaData = Callback1Param<CJException, Unit>(wrapper)
                 FfiSoundPoolOnError(soundPoolImpl.id, lambdaData.getID())
                 soundPoolImpl.errorCb_ = (callback, lambdaData.getID())
-            }
-            // 释放被覆盖旧 lambda 的 FFIData
-            if (let Some(id) <- oldLambdaId) {
-                releaseFFIData(id)
             }
         }
     }
@@ -555,9 +537,8 @@ public class SoundPool {
     ]
     public func offLoadComplete(): Unit {
         synchronized(soundPoolImpl.loadCompleteMutex_) {
-            if (let Some((_, lambdaId)) <- soundPoolImpl.loadCompleteCb_) {
+            if (let Some(_) <- soundPoolImpl.loadCompleteCb_) {
                 unsafe { FfiSoundPoolOff(soundPoolImpl.id, SOUNDPOOL_EVENT_LOAD_COMPLETED) }
-                releaseFFIData(lambdaId)
                 soundPoolImpl.loadCompleteCb_ = None
             } else {
                 AV_PLAYER_LOG.info("SoundPool offLoadComplete: The event is not registered")
@@ -575,9 +556,8 @@ public class SoundPool {
     ]
     public func offPlayFinished(): Unit {
         synchronized(soundPoolImpl.playFinishedMutex_) {
-            if (let Some((_, lambdaId)) <- soundPoolImpl.playFinishedCb_) {
+            if (let Some(_) <- soundPoolImpl.playFinishedCb_) {
                 unsafe { FfiSoundPoolOff(soundPoolImpl.id, SOUNDPOOL_EVENT_PLAY_FINISHED) }
-                releaseFFIData(lambdaId)
                 soundPoolImpl.playFinishedCb_ = None
             } else {
                 AV_PLAYER_LOG.info("SoundPool offPlayFinished: The event is not registered")
@@ -596,9 +576,8 @@ public class SoundPool {
     ]
     public func offError(): Unit {
         synchronized(soundPoolImpl.errorMutex_) {
-            if (let Some((_, lambdaId)) <- soundPoolImpl.errorCb_) {
+            if (let Some(_) <- soundPoolImpl.errorCb_) {
                 unsafe { FfiSoundPoolOff(soundPoolImpl.id, SOUNDPOOL_EVENT_ERROR) }
-                releaseFFIData(lambdaId)
                 soundPoolImpl.errorCb_ = None
             } else {
                 AV_PLAYER_LOG.info("SoundPool offError: The event is not registered")
